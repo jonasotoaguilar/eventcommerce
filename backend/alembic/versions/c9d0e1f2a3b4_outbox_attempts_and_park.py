@@ -24,9 +24,7 @@ def upgrade() -> None:
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
     )
     op.add_column("outbox_events", sa.Column("last_error", sa.Text(), nullable=True))
-    op.add_column(
-        "outbox_events", sa.Column("failed_at", sa.DateTime(), nullable=True)
-    )
+    op.add_column("outbox_events", sa.Column("failed_at", sa.DateTime(), nullable=True))
 
 
 def downgrade() -> None:
