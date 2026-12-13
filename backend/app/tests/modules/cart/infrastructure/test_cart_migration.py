@@ -54,10 +54,11 @@ class TestCartMigrationChain:
         downstreams = set(revisions.values())
         heads = [rev for rev in revisions if rev not in downstreams]
         # U1 (expand-order-state-machine) appended the five-state order
-        # lifecycle revision f4a5b6c7d8e9 chained after the cart head, and W3
+        # lifecycle revision f4a5b6c7d8e9 chained after the cart head, W3
         # (security-hardening) appended the refresh-token revision
-        # b8c9d0e1f2a3 after that one, so the linear head moved on again.
-        assert heads == ["b8c9d0e1f2a3"]
+        # b8c9d0e1f2a3 after that one, and the outbox parking revision
+        # c9d0e1f2a3b4 (issue #123) after that, so the linear head moved on.
+        assert heads == ["c9d0e1f2a3b4"]
 
 
 class TestCartTablesRegistered:
