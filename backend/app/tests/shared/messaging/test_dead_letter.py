@@ -31,7 +31,7 @@ def _msg(body: Any = b'{"k":"v"}', et: str = "OrderCreated", headers=None) -> An
     m = AsyncMock()
     m.body = body
     m.message_id = str(uuid4())
-    m.routing_key = "inventory.order_created"
+    m.routing_key = et
     m.headers = (
         headers if headers is not None else {"event_type": et, "aggregate_id": "agg-1"}
     )
@@ -246,3 +246,35 @@ class TestPayloadIsNotLogged:
         parked = dead_letter_exchange.publish.await_args
         assert parked is not None
         assert "cus_secret_123" not in json.dumps(parked.args[0].headers)
+
+
+class TestUnreadableHeaders:
+    @pytest.mark.asyncio
+    async def test_known_event_type_parks_under_its_binding_queue(self) -> None:
+        factory, _ = _handler()
+        consumer = _consumer(factory, max_attempts=3)
+        _, dead_letter_exchange = await _connected(consumer)
+        message = _msg(headers={"event_type": "OrderCreated"})
+
+        await consumer._handle_message(message)
+
+        dead_letter_exchange.publish.assert_awaited_once()
+        parked = dead_letter_exchange.publish.await_args
+        assert parked is not None
+        assert parked.kwargs["routing_key"] == "inventory.order_created"
+        message.ack.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_unreadable_event_type_parks_on_the_fallback_queue(self) -> None:
+        factory, _ = _handler()
+        consumer = _consumer(factory, max_attempts=3)
+        _, dead_letter_exchange = await _connected(consumer)
+        message = _msg(headers={})
+
+        await consumer._handle_message(message)
+
+        dead_letter_exchange.publish.assert_awaited_once()
+        parked = dead_letter_exchange.publish.await_args
+        assert parked is not None
+        assert parked.kwargs["routing_key"] == "order.events.unroutable"
+        message.ack.assert_awaited_once()

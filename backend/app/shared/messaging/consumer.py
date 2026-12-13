@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 ATTEMPT_HEADER = "x-attempts"
 LAST_ERROR_HEADER = "x-last-error"
+UNROUTABLE_QUEUE = "order.events.unroutable"
 _MAX_ERROR_CHARS = 500
 
 
@@ -74,6 +75,7 @@ class MessageConsumer:
         self._channel: Any = None
         self._exchange: Any = None
         self._dead_letter_exchange: Any = None
+        self._unroutable_queue: Any = None
         self._queues: list[Any] = []
 
     async def connect(self) -> None:
@@ -102,6 +104,15 @@ class MessageConsumer:
         for b in self._bindings:
             dead = await self._channel.declare_queue(f"{b.queue}.dead", durable=True)
             await dead.bind(self._dead_letter_exchange, routing_key=b.queue)
+        # A delivery whose headers cannot be read has no binding to park under,
+        # and the dead-letter exchange would drop it unmatched. One durable
+        # fallback keeps it recoverable instead.
+        self._unroutable_queue = await self._channel.declare_queue(
+            UNROUTABLE_QUEUE, durable=True
+        )
+        await self._unroutable_queue.bind(
+            self._dead_letter_exchange, routing_key=UNROUTABLE_QUEUE
+        )
 
     async def start(self) -> None:
         if not self._queues:
@@ -124,6 +135,7 @@ class MessageConsumer:
         self._queues = []
         self._exchange = None
         self._dead_letter_exchange = None
+        self._unroutable_queue = None
         self._channel = None
         if connection is not None and not connection.is_closed:
             await connection.close()
@@ -209,15 +221,10 @@ class MessageConsumer:
         )
         message_id = getattr(message, "message_id", None)
         if not message_id or not event_type or not aggregate_id:
-            logger.warning(
-                "consumer_malformed_message event_id=%s event_type=%s queue=%s",
-                message_id,
-                event_type,
-                "unknown",
-            )
+            binding = self._event_map.get(str(event_type)) if event_type else None
             await self._park(
                 message,
-                str(getattr(message, "routing_key", "unroutable")),
+                binding.queue if binding is not None else UNROUTABLE_QUEUE,
                 "malformed headers",
             )
             return
