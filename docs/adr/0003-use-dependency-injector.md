@@ -17,7 +17,7 @@ Continue with `dependency-injector`: one container per bounded context, module-l
 | Option | Assessment |
 |--------|------------|
 | Manual constructor injection | Zero dependencies, but more boilerplate in routes and tests. |
-| dependency-injector | Implemented for orders, inventory, payments, notifications, and checkout; supports scoped overrides and fits the module layout. |
+| dependency-injector | Implemented for orders, inventory, payments, notifications, checkout, catalog, cart, iam, and operator (nine containers wired at `backend/app/app.py:83-91`); supports scoped overrides and fits the module layout. |
 | Another DI framework | Would add migration cost without clear gain over the current library. |
 
 ## Consequences
@@ -34,4 +34,8 @@ Continue with `dependency-injector`: one container per bounded context, module-l
 - `backend/app/modules/payments/api/container.py`
 - `backend/app/modules/notifications/api/container.py`
 - `backend/app/modules/checkout/api/container.py`
+- `backend/app/modules/catalog/api/container.py`
+- `backend/app/modules/cart/api/container.py`
+- `backend/app/modules/iam/api/container.py`
+- `backend/app/modules/operator/api/container.py`
 - `backend/app/app.py` — container `wire()` wiring

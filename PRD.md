@@ -58,7 +58,6 @@ The shopper journey is delivered on a single event-driven backend. Checkout (inl
 - A checkout can only be submitted when every cart line has available inventory. (Now)
 - Inventory is reserved before payment authorization is attempted. (Now)
 - Payment authorization must be deterministic: identical inputs always return the same result. (Now)
-- Order status transitions are `pending` → `{pending, inventory_reserved, confirmed, cancelled}`, `inventory_reserved` → `{inventory_reserved, payment_authorized, cancelled}`, and `payment_authorized` → `{payment_authorized, confirmed, cancelled}`; `confirmed` and `cancelled` are terminal (self-transitions only). The synchronous checkout keeps the `pending` → `confirmed` compatibility shortcut in one request. (Now)
 - Delivered — five-state lifecycle: order state transitions are `pending` → `{inventory_reserved, cancelled}`, `inventory_reserved` → `{payment_authorized, cancelled}`, and `payment_authorized` → `{confirmed, cancelled}` (plus idempotent self-transitions and the synchronous `pending` → `confirmed` shortcut); no other transitions are allowed.
 - Consumers must be idempotent: processing the same event twice must not duplicate side effects. (Now: checkout path and wired AMQP handlers commit handler + `processed_events` in one per-message transaction; live delivery requires RabbitMQ)
 - JWT tokens carry roles; role authorization is enforced at API boundaries. (Now: 30-minute access JWT; registration is shopper-only; commerce reads/writes enforce owner-or-operator from the JWT subject)

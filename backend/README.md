@@ -72,11 +72,14 @@ app/
       application/
       domain/
       infrastructure/
+    operator/
+      api/            — read-only console reads
+      application/
   shared/
     config/
     db/
     events/           — shared event store (domain_events)
-    messaging/        — envelope, outbox, idempotency, publisher, worker
+    messaging/        — envelope, outbox, idempotency, publisher, worker, consumer
 ```
 
 Modules follow a flat layout: `api/routes.py`, `api/schemas.py`, and `api/container.py` (dependency-injector) instead of nested `api/routes/v1/router.py`. Migrations live in `alembic/versions/`.

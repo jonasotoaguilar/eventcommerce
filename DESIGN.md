@@ -151,7 +151,7 @@ This document owns the target screen map, user flows, visual tokens, component s
 | Step | Now | MVP Target |
 |---|---|---|
 | Review catalog | Operator catalog screen over `GET /api/v1/operator/catalog`; edits via operator `POST`/`PATCH` | Operator catalog list with edit and stock-adjust actions |
-| Adjust stock | Inline stock editor with confirmation over the delivered `POST /api/v1/inventory/{product_id}/adjust` route | Inline stock editor with confirmation and event log |
+| Adjust stock | Inline stock editor with confirmation over the delivered `POST /api/v1/inventory/{product_id}/adjust` route | Inline stock editor with confirmation showing the resulting quantities; stock has no event-log endpoint |
 | List orders | Operator queue screen over `GET /api/v1/operator/orders` | Order queue with filters by status and date |
 | Confirm or cancel | Operator queue row triggers the delivered operator-only `POST /api/v1/orders/{order_id}/confirm` / `POST /api/v1/orders/{order_id}/cancel` routes | Operator queue row triggers the delivered operator routes |
 | Inspect payment decision | Payment simulation panel over `GET /api/v1/operator/payments/simulation` | Payment simulation panel showing deterministic result for inputs |
@@ -185,6 +185,7 @@ The synchronous `POST /api/v1/checkout` compatibility boundary still returns a t
 | Order tracking | Follow order status and timeline | Shopper | Now (delivered) | Order not found | Loading timeline | Fetch error | Status + events shown |
 | Operator catalog | Manage products and stock | Store Operator | Now (delivered) | No catalog entries | Skeleton list | Save failed | Changes saved |
 | Operator orders | Review and act on order queue | Store Operator | Now (delivered) | No orders | Loading queue | Fetch error | Queue rendered |
+| Operator payments | Inspect the deterministic payment decision for given inputs | Store Operator | Now (delivered) | Inputs start empty | Simulating… | Simulation failed | Decision rendered |
 | Login / Register | Authenticate before protected flows | Shopper | Now (delivered) | — | Authenticating… | Invalid credentials | Logged in |
 
 ## Colors
@@ -267,12 +268,12 @@ Components are described by responsibility and states, not by framework-specific
 
 - **Button**: primary, secondary, danger, ghost variants; loading state with `aria-busy`.
 - **StatusBadge**: maps to `pending`, `inventory_reserved`, `payment_authorized`, `confirmed`, `cancelled`; includes icon + text.
-- **ProductCard**: image, name, price, availability signal, add-to-cart action; empty/loading/error/success states.
+- **ProductCard**: product name linking to the detail page, description, price, and a text availability signal, plus a view-details action to the detail page; empty/loading/error/success states. The card renders no image (`Product` at `backend/app/modules/catalog/domain/entities.py` has no image field) and no add-to-cart action (adding to the cart happens on the product detail page).
 - **CartLine**: product snapshot, quantity stepper, remove action, subtotal.
 - **CheckoutSummary**: cart lines, totals, place-order CTA, validation errors.
 - **OrderTimeline**: chronological event list using the canonical event vocabulary from [docs/GLOSSARY.md](./docs/GLOSSARY.md).
 - **OperatorOrderRow**: order id, customer, total, status badge, confirm/cancel actions; disabled when action is in flight.
-- **StockEditor**: current quantity, delta input, save action, event log preview.
+- **StockEditor**: current quantity, signed delta input, explicit save action, and the confirmed adjust result (before and after quantities) stays visible; `backend/app/modules/inventory/api/routes.py` exposes no event-log endpoint, so it never claims a log.
 
 ## Do's and Don'ts
 

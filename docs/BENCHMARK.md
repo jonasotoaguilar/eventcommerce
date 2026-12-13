@@ -102,6 +102,13 @@ outcomes: confirmed=43 cancelled=7 (approval threshold 192/256)
 
 ## Verdict
 
+Every one of the 50 attempts returned `201` and none was dropped. The split
+recorded above is 43 confirmed and 7 cancelled: the 7 are the rejection branch
+of the same measured request, cancelled by the deterministic policy's
+`192/256` approval threshold, not failed, skipped, or filtered samples. The
+test enforces this shape — it asserts `201` per attempt and
+`confirmed + cancelled == 50` (`backend/app/tests/benchmark/test_checkout_p95.py`).
+
 The deterministic path named by `PRD.md` measures **p95 96.70 ms** (43
 confirmed samples) against a 500 ms target: PASS. The mixed sample measures
 93.62 ms and the rejection branch 87.36 ms; both sit below the confirmed-only
