@@ -7,6 +7,7 @@ import {
   isOperator,
   parseStockDelta,
   validateCancelReason,
+  validateProductCreate,
   validateSimulationInput,
 } from "./operator";
 import { runPaymentSimulation } from "../pages/OperatorPaymentsPage";
@@ -181,6 +182,108 @@ describe("updateProduct", () => {
     await expect(
       createOperatorApi(api).updateProduct("prod-1", { price: "12.505" }),
     ).rejects.toBe(failure);
+  });
+});
+
+describe("createProduct", () => {
+  it("posts the new product to the operator catalog route", async () => {
+    const { api, post } = stubApi();
+    await createOperatorApi(api).createProduct({
+      id: "prod-2",
+      name: "Desk lamp",
+      description: "Warm light",
+      price: "42.00",
+      currency: "USD",
+      active: true,
+    });
+    expect(post).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenCalledWith("/catalog", {
+      id: "prod-2",
+      name: "Desk lamp",
+      description: "Warm light",
+      price: "42.00",
+      currency: "USD",
+      active: true,
+    });
+  });
+
+  it("propagates ApiError from the product create", async () => {
+    const { api, post } = stubApi();
+    const failure = new ApiError(409, "Product prod-2 already exists");
+    post.mockRejectedValueOnce(failure);
+    await expect(
+      createOperatorApi(api).createProduct({
+        id: "prod-2",
+        name: "Desk lamp",
+        description: null,
+        price: "42.00",
+        currency: "USD",
+        active: true,
+      }),
+    ).rejects.toBe(failure);
+  });
+});
+
+describe("validateProductCreate", () => {
+  const complete = {
+    id: " prod-2 ",
+    name: " Desk lamp ",
+    description: " Warm light ",
+    price: " 42.00 ",
+    currency: "usd",
+    active: true,
+  };
+
+  it("normalizes a complete draft", () => {
+    expect(validateProductCreate(complete)).toEqual({
+      ok: true,
+      value: {
+        id: "prod-2",
+        name: "Desk lamp",
+        description: "Warm light",
+        price: "42.00",
+        currency: "USD",
+        active: true,
+      },
+    });
+  });
+
+  it("clears an empty description to null", () => {
+    expect(
+      validateProductCreate({ ...complete, description: "   " }),
+    ).toEqual({
+      ok: true,
+      value: {
+        id: "prod-2",
+        name: "Desk lamp",
+        description: null,
+        price: "42.00",
+        currency: "USD",
+        active: true,
+      },
+    });
+  });
+
+  it("requires a product id", () => {
+    expect(validateProductCreate({ ...complete, id: "  " })).toEqual({
+      ok: false,
+      error: "Product id is required.",
+    });
+  });
+
+  it("reuses the shared field rules for name, price, and currency", () => {
+    expect(validateProductCreate({ ...complete, name: " " })).toEqual({
+      ok: false,
+      error: "Name is required.",
+    });
+    expect(validateProductCreate({ ...complete, price: "12,50" })).toEqual({
+      ok: false,
+      error: "Price must be a number of 0 or more.",
+    });
+    expect(validateProductCreate({ ...complete, currency: "US" })).toEqual({
+      ok: false,
+      error: "Currency must be a 3-letter code such as USD.",
+    });
   });
 });
 

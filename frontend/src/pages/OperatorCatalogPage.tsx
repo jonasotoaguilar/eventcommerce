@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth/session";
+import { OperatorProductCreateForm } from "../components/OperatorProductCreateForm";
 import { OperatorProductRow } from "../components/OperatorProductRow";
 import {
   createOperatorApi,
   formatStockChange,
   type OperatorCatalogRow,
+  type ProductCreateInput,
   type ProductUpdateChanges,
   type StockAdjustResponse,
 } from "../lib/operator";
@@ -16,10 +18,11 @@ type CatalogScreenState =
 
 /**
  * Operator catalog: every product including inactive ones, with inline
- * editing and stock adjustment. Inactive rows carry an explicit text
- * label, so the distinction never relies on color alone. Stock figures
- * come from the read model at load time and from confirmed adjust
- * responses afterwards; nothing here claims live updates.
+ * editing, stock adjustment, and product creation. Inactive rows carry
+ * an explicit text label, so the distinction never relies on color
+ * alone. Stock figures come from the read model at load time and from
+ * confirmed adjust responses afterwards; nothing here claims live
+ * updates.
  */
 export function OperatorCatalogPage() {
   const { api } = useAuth();
@@ -100,6 +103,14 @@ export function OperatorCatalogPage() {
     return result;
   }
 
+  async function handleCreate(input: ProductCreateInput) {
+    const created = await createOperatorApi(api).createProduct(input);
+    // Creation seeds an inventory row at zero stock; reload the read model
+    // instead of guessing the joined quantities.
+    await load();
+    setNotice(`Product ${created.name} created.`);
+  }
+
   return (
     <section aria-labelledby="operator-catalog-title">
       <h1 id="operator-catalog-title">Operator catalog</h1>
@@ -109,6 +120,8 @@ export function OperatorCatalogPage() {
           {notice}
         </p>
       )}
+
+      <OperatorProductCreateForm onCreate={handleCreate} />
 
       {state.kind === "loading" && (
         <div role="status" aria-live="polite">

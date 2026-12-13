@@ -19,11 +19,14 @@ covers the full browse-to-track journey:
   updates, and an honest manual refresh control.
 
 The operator console (`/operator`, behind `OperatorRoute` and the `operator`
-role) covers catalog browsing with stock editing (`/operator/catalog`), the
-order queue with confirm/cancel (`/operator/orders`), and the deterministic
-payment simulation panel (`/operator/payments`). The three screens read
-`GET /api/v1/operator/*` and reuse the delivered catalog, inventory and
-orders write routes instead of operator-only writes.
+role) covers catalog browsing with product creation and stock editing
+(`/operator/catalog`), the order queue with confirm/cancel
+(`/operator/orders`), and the deterministic payment simulation panel
+(`/operator/payments`). The three screens read `GET /api/v1/operator/*`
+and reuse the delivered catalog, inventory and orders write routes instead
+of operator-only writes. Registration creates shoppers only, so an
+operator account is provisioned from the backend with
+`uv run python -m app.cli grant-operator --email <email>`.
 
 ## Prerequisites
 

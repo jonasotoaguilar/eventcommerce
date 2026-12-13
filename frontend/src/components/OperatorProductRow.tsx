@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { formatMoney, toNumber } from "../lib/money";
-import type {
-  OperatorCatalogRow,
-  ProductUpdateChanges,
-  StockAdjustResponse,
+import {
+  validateProductFields,
+  type OperatorCatalogRow,
+  type ProductUpdateChanges,
+  type StockAdjustResponse,
 } from "../lib/operator";
 import { StockEditor } from "./StockEditor";
 
@@ -40,22 +41,14 @@ function diffChanges(
   product: OperatorCatalogRow,
   draft: ProductDraft,
 ): ProductUpdateChanges | { error: string } {
-  const name = draft.name.trim();
-  if (name.length === 0) return { error: "Name is required." };
-  const description = draft.description.trim();
-  const priceText = draft.price.trim();
-  const price = Number(priceText);
-  if (priceText.length === 0 || !Number.isFinite(price) || price < 0)
-    return { error: "Price must be a number of 0 or more." };
-  const currency = draft.currency.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency))
-    return { error: "Currency must be a 3-letter code such as USD." };
+  const validated = validateProductFields(draft);
+  if (!validated.ok) return { error: validated.error };
+  const { name, description, price, currency } = validated.fields;
 
   const changes: ProductUpdateChanges = {};
   if (name !== product.name) changes.name = name;
-  const cleared = description.length === 0 ? null : description;
-  if (cleared !== product.description) changes.description = cleared;
-  if (price !== toNumber(product.price)) changes.price = priceText;
+  if (description !== product.description) changes.description = description;
+  if (Number(price) !== toNumber(product.price)) changes.price = price;
   if (currency !== product.currency) changes.currency = currency;
   if (draft.active !== product.active) changes.active = draft.active;
   return changes;
