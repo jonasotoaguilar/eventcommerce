@@ -80,20 +80,26 @@ a broken guard (`frontend/src/routes/OperatorRoute.tsx:14-28`).
 ## Tasks
 
 - T1 — #119 bounded shutdown: plain connections with a runtime-owned supervised
-  reconnect loop; teardown test. commit: pending
+  reconnect loop; teardown test. commit: fdd31bd
 - T2 — Dead-letter handling: bounded redelivery, dead-letter queue per binding,
-  settings-driven. commit: pending
-- T3 — Compensation completion: release reservations on operator cancel, documented
-  saga steps. commit: pending
-- T4 — Observability: request id, structured logging, `/health` + `/ready` + `/metrics`,
-  runbook. commit: pending
+  settings-driven; outbox attempt bound and parking. commit: ac062e7
+- T3 — Notifications de-duplication (S11). commit: pending
+- T4 — Observability: request id, structured logging, `/ready` + `/metrics`,
+  runtime status. commit: 9ee9a8c
 - T5 — Payment provider port + sandbox adapter behind settings. commit: pending
-- T6 — Documentation truth pass: PRD contradictions, DESIGN, README, ADR, benchmark,
-  runbook. commit: pending
-- T7 — Frontend test coverage for documented-but-untested flows. commit: pending
+- T6 — Operator console product creation + CLI role grant + frontend render tests
+  (S12/S13). commit: pending
+- T7 — Documentation truth pass (S7-S13 behavior, PRD contradictions, ADR staleness,
+  runbook). commit: pending
 - T8 — Full gate green (ruff, format, pyrefly, pytest, frontend lint/test/build).
   commit: pending
 - T9 — Single PR opened and merged to `main`. commit: pending
+
+### Slice boundaries
+
+The delivery is one PR by request (S2), well past the ~400-line review slice. The
+commits are the slice boundaries: fdd31bd (shutdown), ac062e7 (dead-letter + outbox
+park), 9ee9a8c (observability), then one commit per delegated unit, then docs.
 
 ## Log
 
