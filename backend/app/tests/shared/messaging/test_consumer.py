@@ -132,7 +132,10 @@ class TestTopology:
                 first_kw.get("type") == aio_pika.ExchangeType.TOPIC
                 or first[1] == aio_pika.ExchangeType.TOPIC
             )
-            assert ch.declare_queue.await_count == 6
+            # six binding queues plus the unreadable-header parking fallback
+            assert ch.declare_queue.await_count == 7
+            declared = [c.args[0] for c in ch.declare_queue.await_args_list]
+            assert "order.events.unroutable" in declared
             for call in ch.declare_queue.await_args_list:
                 assert call.kwargs.get("durable") is True
             ch.set_qos.assert_awaited_once_with(prefetch_count=1)
