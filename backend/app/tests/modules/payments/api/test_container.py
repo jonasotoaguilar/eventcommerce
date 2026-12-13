@@ -16,9 +16,17 @@ from app.modules.payments.application.authorize_payment import AuthorizePayment
 from app.modules.payments.application.process_payment_failure import (
     ProcessPaymentFailure,
 )
+from app.modules.payments.infrastructure import provider_factory
+from app.modules.payments.infrastructure.sandbox_provider import (
+    SandboxPaymentProvider,
+)
+from app.modules.payments.infrastructure.simulated_provider import (
+    SimulatedPaymentProvider,
+)
 from app.modules.payments.infrastructure.sqlalchemy_repository import (
     SqlAlchemyPaymentRepository,
 )
+from app.shared.config.settings import Settings
 
 
 class _FakeSession(AsyncSession):
@@ -62,3 +70,33 @@ def test_payments_container_wires_use_cases_to_the_request_session() -> None:
     assert cast(SqlAlchemyPaymentRepository, authorize._repository)._session is session
     assert isinstance(failure, ProcessPaymentFailure)
     assert cast(SqlAlchemyPaymentRepository, failure._repository)._session is session
+
+
+def test_container_selects_the_simulated_adapter_by_default(monkeypatch) -> None:
+    monkeypatch.setattr(
+        provider_factory, "get_settings", lambda: Settings(payment_provider="simulated")
+    )
+    provider = payments_container.authorization_provider()
+
+    assert isinstance(provider, SimulatedPaymentProvider)
+
+
+def test_container_selects_the_sandbox_adapter_from_settings(monkeypatch) -> None:
+    settings = Settings(
+        payment_provider="sandbox",
+        payment_gateway_url="https://sandbox.payments.test/authorize",
+        payment_gateway_timeout_seconds=1.5,
+    )
+    monkeypatch.setattr(provider_factory, "get_settings", lambda: settings)
+    session = _FakeSession()
+    payments_container.session.override(session)
+    try:
+        provider = payments_container.authorization_provider()
+        authorize = payments_container.authorize_payment()
+    finally:
+        payments_container.session.reset_override()
+
+    assert isinstance(provider, SandboxPaymentProvider)
+    assert provider._gateway_url == "https://sandbox.payments.test/authorize"
+    assert provider._timeout_seconds == 1.5
+    assert isinstance(authorize._provider, SandboxPaymentProvider)

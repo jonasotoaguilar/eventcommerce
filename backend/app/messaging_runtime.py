@@ -85,9 +85,13 @@ def _payments_handler_factory(session: AsyncSession):  # type: ignore[no-untyped
     from app.modules.payments.application.process_payment_failure import (
         ProcessPaymentFailure,
     )
+    from app.modules.payments.infrastructure.provider_factory import (
+        build_authorization_provider,
+    )
     from app.modules.payments.infrastructure.sqlalchemy_repository import (
         SqlAlchemyPaymentRepository,
     )
+    from app.shared.config import get_settings
     from app.shared.messaging.idempotency import ProcessedEventStore
     from app.shared.messaging.outbox_repository import SqlAlchemyOutboxRepository
 
@@ -97,7 +101,9 @@ def _payments_handler_factory(session: AsyncSession):  # type: ignore[no-untyped
     handler = ProcessOrderInventoryReserved(
         order_repo=order_repo,
         product_repo=product_repo,
-        authorize_payment=AuthorizePayment(payment_repo),
+        authorize_payment=AuthorizePayment(
+            payment_repo, provider=build_authorization_provider(get_settings())
+        ),
         process_failure=ProcessPaymentFailure(payment_repo),
         outbox=SqlAlchemyOutboxRepository(session),
         idempotency=ProcessedEventStore(session),

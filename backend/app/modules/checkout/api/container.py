@@ -33,6 +33,9 @@ from app.modules.payments.application.authorize_payment import AuthorizePayment
 from app.modules.payments.application.process_payment_failure import (
     ProcessPaymentFailure,
 )
+from app.modules.payments.infrastructure.provider_factory import (
+    build_authorization_provider,
+)
 from app.modules.payments.infrastructure.sqlalchemy_repository import (
     SqlAlchemyPaymentRepository,
 )
@@ -64,7 +67,10 @@ class CheckoutContainer(containers.DeclarativeContainer):
         event_repo=event_repo,
         outbox=outbox_repo,
     )
-    authorize_payment = providers.Factory(AuthorizePayment, repository=payment_repo)
+    authorization_provider = providers.Factory(build_authorization_provider)
+    authorize_payment = providers.Factory(
+        AuthorizePayment, repository=payment_repo, provider=authorization_provider
+    )
     process_payment_failure = providers.Factory(
         ProcessPaymentFailure, repository=payment_repo
     )
