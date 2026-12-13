@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -41,6 +42,25 @@ class Settings(BaseSettings):
     )
     rabbitmq_outbox_batch_size: int = Field(
         default=100, alias="EVENTCOMMERCE_RABBITMQ_OUTBOX_BATCH_SIZE"
+    )
+    rabbitmq_outbox_max_attempts: int = Field(
+        default=10, alias="EVENTCOMMERCE_RABBITMQ_OUTBOX_MAX_ATTEMPTS"
+    )
+    rabbitmq_consumer_max_attempts: int = Field(
+        default=5, alias="EVENTCOMMERCE_RABBITMQ_CONSUMER_MAX_ATTEMPTS"
+    )
+    rabbitmq_dead_letter_exchange: str = Field(
+        default="order.events.dlx", alias="EVENTCOMMERCE_RABBITMQ_DEAD_LETTER_EXCHANGE"
+    )
+
+    payment_provider: Literal["simulated", "sandbox"] = Field(
+        default="simulated", alias="EVENTCOMMERCE_PAYMENT_PROVIDER"
+    )
+    payment_gateway_url: str = Field(
+        default="", alias="EVENTCOMMERCE_PAYMENT_GATEWAY_URL"
+    )
+    payment_gateway_timeout_seconds: float = Field(
+        default=5.0, alias="EVENTCOMMERCE_PAYMENT_GATEWAY_TIMEOUT_SECONDS"
     )
 
     jwt_secret: str = Field(default="", alias="EVENTCOMMERCE_JWT_SECRET")

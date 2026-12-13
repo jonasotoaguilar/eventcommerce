@@ -269,7 +269,13 @@ def _create_wired_consumer(session_factory, settings):  # type: ignore[no-untype
             handler_factory=_notifications_handler_factory,
         ),
     ]
-    return MessageConsumer(settings.rabbitmq_url, bindings, session_factory)
+    return MessageConsumer(
+        settings.rabbitmq_url,
+        bindings,
+        session_factory,
+        dead_letter_exchange=settings.rabbitmq_dead_letter_exchange,
+        max_attempts=settings.rabbitmq_consumer_max_attempts,
+    )
 
 
 class MessagingRuntime:
@@ -474,5 +480,7 @@ def create_messaging_runtime(
     from app.shared.messaging.rabbitmq_publisher import RabbitMQPublisher
 
     pub = publisher or RabbitMQPublisher(settings.rabbitmq_url)
-    worker = OutboxWorker(session_factory, pub)
+    worker = OutboxWorker(
+        session_factory, pub, max_attempts=settings.rabbitmq_outbox_max_attempts
+    )
     return MessagingRuntime(pub, cons, worker, poll, batch, sleep=sleep, jitter=jitter)
