@@ -83,17 +83,19 @@ a broken guard (`frontend/src/routes/OperatorRoute.tsx:14-28`).
   reconnect loop; teardown test. commit: fdd31bd
 - T2 — Dead-letter handling: bounded redelivery, dead-letter queue per binding,
   settings-driven; outbox attempt bound and parking. commit: ac062e7
-- T3 — Notifications de-duplication (S11). commit: pending
+- T3 — Notifications de-duplication (S11). commit: 55e6e15
 - T4 — Observability: request id, structured logging, `/ready` + `/metrics`,
   runtime status. commit: 9ee9a8c
-- T5 — Payment provider port + sandbox adapter behind settings. commit: pending
+- T5 — Payment provider port + sandbox adapter behind settings, wired through the
+  checkout container and the AMQP handler. commit: 70b0c34
 - T6 — Operator console product creation + CLI role grant + frontend render tests
-  (S12/S13). commit: pending
-- T7 — Documentation truth pass (S7-S13 behavior, PRD contradictions, ADR staleness,
-  runbook). commit: pending
-- T8 — Full gate green (ruff, format, pyrefly, pytest, frontend lint/test/build).
-  commit: pending
-- T9 — Single PR opened and merged to `main`. commit: pending
+  (S12/S13). commit: 6664c7a
+- T7 — Documentation truth pass + runbook + ADR 0008/0009. commit: d3a3bf9, 2d56e67
+- T8 — Full gate green: backend 862 passed with the broker, ruff/format/pyrefly
+  clean, frontend typecheck + 117 tests + lint + build + audit clean.
+  commits: 10ff425 (audit remediation), ffc3072, ab7bbdb (gate repairs),
+  bc7fa52 (drop-path fix found while documenting). commit: ffcf3072
+- T9 — Single PR opened and merged to `main`. PR: #124, issue: #123
 
 ### Slice boundaries
 
