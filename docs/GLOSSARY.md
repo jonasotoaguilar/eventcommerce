@@ -34,7 +34,7 @@ Canonical domain and event vocabulary for `eventcommerce`. Use this document to 
 - `checkout` — synchronous commerce orchestrator (`POST /api/v1/checkout`; inline items or `cart_id` with catalog-derived pricing; retained compatibility boundary alongside the async path).
 - `inventory` — stock reservation and release with row-level locking; operator stock adjustment.
 - `payments` — authorization and failure handling behind a deterministic policy.
-- `notifications` — best-effort notification intent.
+- `notifications` — terminal-order notification records: one row per `(order_id, status)`, derived by `terminal_notification_id` so the synchronous checkout path and the `OrderConfirmed`/`OrderCancelled` consumer converge instead of duplicating.
 - `iam` — JWT authentication and role authorization.
 - `catalog` — product browsing (public active-only) and operator product management; creation seeds the inventory row.
 - `cart` — one persisted cart per authenticated shopper with live subtotal from catalog prices.
@@ -51,7 +51,7 @@ The shared envelope at `backend/app/shared/messaging/envelope.py` defines the ca
 | Event | Meaning | Producer | Consumer | Code path |
 |---|---|---|---|---|
 | `OrderCreated` | A shopper submitted a checkout and an order aggregate was created. | `orders` (via `CreateOrder`) | `ProcessInventoryReservation` via `inventory.order_created` | `backend/app/modules/orders/domain/events.py`; persisted to `domain_events` and `outbox_events` |
-| `OrderConfirmed` | The order reached the `confirmed` terminal state. | `orders` (via `FinalizePaymentAuthorized` / `ConfirmOrder`) and `checkout` (synchronous path) | `ProcessOrderNotification` via `notifications.order_terminal` (plus best-effort sync notify) | Outbox writes in `backend/app/modules/orders/application/finalize_payment_authorized.py`, `backend/app/modules/orders/application/confirm_order.py`, and `backend/app/modules/checkout/application/checkout.py` |
+| `OrderConfirmed` | The order reached the `confirmed` terminal state. | `orders` (via `FinalizePaymentAuthorized` / `ConfirmOrder`) and `checkout` (synchronous path) | `ProcessOrderNotification` via `notifications.order_terminal` (plus the checkout path, which derives the same notification id) | Outbox writes in `backend/app/modules/orders/application/finalize_payment_authorized.py`, `backend/app/modules/orders/application/confirm_order.py`, and `backend/app/modules/checkout/application/checkout.py` |
 | `OrderCancelled` | The order reached the `cancelled` terminal state. | `orders` (via `ProcessOrderInventoryResult` / `ProcessOrderPaymentResult` / `CancelOrder`) and `checkout` (synchronous path) | `ProcessOrderNotification` via `notifications.order_terminal`; inventory release (on payment failure) | Outbox writes in `backend/app/modules/orders/application/process_inventory_result.py`, `backend/app/modules/orders/application/process_payment_result.py`, `backend/app/modules/orders/application/cancel_order.py`, and `backend/app/modules/checkout/application/checkout.py` |
 | `InventoryReserved` | Requested stock was reserved successfully. | `inventory` (via `ProcessInventoryReservation`) | `ProcessOrderInventoryResult` via `orders.inventory_result` | Envelope literal; `orders/domain/events.py` dataclass |
 | `InventoryRejected` | Requested stock could not be reserved. | `inventory` (via `ProcessInventoryReservation`) | `ProcessOrderInventoryResult` via `orders.inventory_result` | Envelope literal; `orders/domain/events.py` dataclass |

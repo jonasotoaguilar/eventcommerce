@@ -58,5 +58,7 @@ npm run build
   an action.
 - No `.env` file is needed: the API base defaults to same-origin `/api/v1`
   and the dev proxy forwards `/api` to `http://localhost:8000`.
-- Future work stays outside this slice: real payments, saga-DLQ handling,
-  observability, and deployment.
+- Backend surfaces outside this client: `GET /health`, `GET /ready` and
+  `GET /metrics`, dead-letter parking, and the `EVENTCOMMERCE_PAYMENT_PROVIDER`
+  switch are documented in `../docs/RUNBOOK.md`. Future work stays outside this
+  slice: saga orchestration and production deployment.

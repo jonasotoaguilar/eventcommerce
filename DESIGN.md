@@ -125,7 +125,7 @@ components:
 # Design
 
 > **Shopper Storefront and Operator Console Delivered**
-> The React/Vite shopper storefront in `frontend/` is delivered: catalog browse/detail, authenticated persisted cart, cart-backed synchronous checkout (`{cart_id}` + fresh `Idempotency-Key` per attempt), and order tracking at `/orders/:id` with the exact five statuses, chronological timeline, and manual refresh rather than live polling. The operator console in `frontend/` is delivered: catalog list including inactive products with edit and stock-adjust actions (`/operator/catalog`), order queue with status/date filters and confirm/cancel actions (`/operator/orders`), and payment simulation panel (`/operator/payments`), all behind the `operator` role with on-demand reads and manual refresh rather than live updates. The backend exposes catalog, cart, checkout (inline and `cart_id` shapes), orders HTTP APIs including operator-only confirm/cancel routes, the three operator reads (`GET /api/v1/operator/orders`, `GET /api/v1/operator/catalog`, `GET /api/v1/operator/payments/simulation`), and the delivered five-state event-driven order path. Product scope lives in [PRD.md](./PRD.md), domain vocabulary in [docs/GLOSSARY.md](./docs/GLOSSARY.md), and decisions in the [ADR index](./docs/adr/README.md).
+> The React/Vite shopper storefront in `frontend/` is delivered: catalog browse/detail, authenticated persisted cart, cart-backed synchronous checkout (`{cart_id}` + fresh `Idempotency-Key` per attempt), and order tracking at `/orders/:id` with the exact five statuses, chronological timeline, and manual refresh rather than live polling. The operator console in `frontend/` is delivered: catalog list including inactive products with product creation, edit, and stock-adjust actions (`/operator/catalog`), order queue with status/date filters and confirm/cancel actions (`/operator/orders`), and payment simulation panel (`/operator/payments`), all behind the `operator` role with on-demand reads and manual refresh rather than live updates. The backend exposes catalog, cart, checkout (inline and `cart_id` shapes), orders HTTP APIs including operator-only confirm/cancel routes, the three operator reads (`GET /api/v1/operator/orders`, `GET /api/v1/operator/catalog`, `GET /api/v1/operator/payments/simulation`), and the delivered five-state event-driven order path. Product scope lives in [PRD.md](./PRD.md), domain vocabulary in [docs/GLOSSARY.md](./docs/GLOSSARY.md), and decisions in the [ADR index](./docs/adr/README.md).
 
 ## Overview
 
@@ -150,7 +150,7 @@ This document owns the target screen map, user flows, visual tokens, component s
 
 | Step | Now | MVP Target |
 |---|---|---|
-| Review catalog | Operator catalog screen over `GET /api/v1/operator/catalog`; edits via operator `POST`/`PATCH` | Operator catalog list with edit and stock-adjust actions |
+| Review catalog | Operator catalog screen over `GET /api/v1/operator/catalog`; product creation and edits via the operator `POST`/`PATCH` catalog routes | Operator catalog list with product creation, edit and stock-adjust actions |
 | Adjust stock | Inline stock editor with confirmation over the delivered `POST /api/v1/inventory/{product_id}/adjust` route | Inline stock editor with confirmation showing the resulting quantities; stock has no event-log endpoint |
 | List orders | Operator queue screen over `GET /api/v1/operator/orders` | Order queue with filters by status and date |
 | Confirm or cancel | Operator queue row triggers the delivered operator-only `POST /api/v1/orders/{order_id}/confirm` / `POST /api/v1/orders/{order_id}/cancel` routes | Operator queue row triggers the delivered operator routes |
@@ -183,7 +183,7 @@ The synchronous `POST /api/v1/checkout` compatibility boundary still returns a t
 | Cart | Review selected items before checkout | Shopper | Now (delivered) | Cart is empty | Spinner overlay | Item unavailable | Ready for checkout |
 | Checkout | Review cart lines and totals, place the order | Shopper | Now (delivered) | — | Placing order… | Payment / stock failure | Order placed |
 | Order tracking | Follow order status and timeline | Shopper | Now (delivered) | Order not found | Loading timeline | Fetch error | Status + events shown |
-| Operator catalog | Manage products and stock | Store Operator | Now (delivered) | No catalog entries | Skeleton list | Save failed | Changes saved |
+| Operator catalog | Create, edit, and stock products | Store Operator | Now (delivered) | No catalog entries | Skeleton list | Create or save failed | Creation, edit, or stock change confirmed |
 | Operator orders | Review and act on order queue | Store Operator | Now (delivered) | No orders | Loading queue | Fetch error | Queue rendered |
 | Operator payments | Inspect the deterministic payment decision for given inputs | Store Operator | Now (delivered) | Inputs start empty | Simulating… | Simulation failed | Decision rendered |
 | Login / Register | Authenticate before protected flows | Shopper | Now (delivered) | — | Authenticating… | Invalid credentials | Logged in |
@@ -264,7 +264,7 @@ Never describe an unwired consumer or partial backend flow as if it were live in
 
 ## Components
 
-Components are described by responsibility and states, not by framework-specific implementation. The delivered shopper UI implements them in React/Vite under `frontend/src/` (auth session, route-guarded pages, `ProductCard`, `CartLineRow`, `CheckoutSummary`, `StatusBadge`, `OrderTimeline`). The delivered operator console implements `OperatorOrderRow` and `StockEditor` behind `OperatorRoute` (`/operator/catalog`, `/operator/orders`, `/operator/payments`) with on-demand reads and manual refresh rather than live updates.
+Components are described by responsibility and states, not by framework-specific implementation. The delivered shopper UI implements them in React/Vite under `frontend/src/` (auth session, route-guarded pages, `ProductCard`, `CartLineRow`, `CheckoutSummary`, `StatusBadge`, `OrderTimeline`). The delivered operator console implements `OperatorProductCreateForm`, `OperatorOrderRow` and `StockEditor` behind `OperatorRoute` (`/operator/catalog`, `/operator/orders`, `/operator/payments`) with on-demand reads and manual refresh rather than live updates.
 
 - **Button**: primary, secondary, danger, ghost variants; loading state with `aria-busy`.
 - **StatusBadge**: maps to `pending`, `inventory_reserved`, `payment_authorized`, `confirmed`, `cancelled`; includes icon + text.
@@ -273,6 +273,7 @@ Components are described by responsibility and states, not by framework-specific
 - **CheckoutSummary**: cart lines, totals, place-order CTA, validation errors.
 - **OrderTimeline**: chronological event list using the canonical event vocabulary from [docs/GLOSSARY.md](./docs/GLOSSARY.md).
 - **OperatorOrderRow**: order id, customer, total, status badge, confirm/cancel actions; disabled when action is in flight.
+- **OperatorProductCreateForm**: new-product form over the operator-only `POST /api/v1/catalog` route (id, name, description, price, currency, active), checking the field rules before it submits — required name, numeric non-negative price, 3-letter uppercase currency — so a bad draft fails locally instead of round-tripping to a `422`, with the backend `ProductCreateRequest` still authoritative (`409` for a duplicate id, `422` past its own bounds); a rejected create keeps the draft and the form open, a confirmed create clears it and reloads the catalog read because creation also seeds the inventory row the form cannot know about.
 - **StockEditor**: current quantity, signed delta input, explicit save action, and the confirmed adjust result (before and after quantities) stays visible; `backend/app/modules/inventory/api/routes.py` exposes no event-log endpoint, so it never claims a log.
 
 ## Do's and Don'ts

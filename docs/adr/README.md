@@ -26,6 +26,8 @@ The status column is **independent of the horizon tags** in `PRD.md`. `Now` / `M
 | 0005 | [Use deterministic simulated payments](./0005-use-deterministic-simulated-payments.md) | Accepted (current implementation) |
 | 0006 | [Use a dedicated operator read model](./0006-use-dedicated-operator-read-model.md) | Accepted (current implementation) |
 | 0007 | [Harden credentials and dependencies](./0007-harden-credentials-and-dependencies.md) | Mixed (all four decisions delivered: rate limiting, dependency remediation, refresh-token rotation, router bump) |
+| 0008 | [Own messaging resilience](./0008-own-messaging-resilience.md) | Accepted (current implementation) |
+| 0009 | [Use a payment provider port](./0009-use-payment-provider-port.md) | Accepted (current implementation) |
 
 ## Interpretation
 

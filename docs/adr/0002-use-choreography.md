@@ -6,7 +6,7 @@ Delivered
 
 ## Delivery scope (honest boundary)
 
-Delivered: outbox scheduler + RabbitMQ publisher + AMQP consumer wired into the app lifespan with six durable queues and idempotent handlers, driving the delivered five-state order lifecycle (`pending` → `inventory_reserved` → `payment_authorized` → `confirmed`/`cancelled`, plus the synchronous `pending` → `confirmed` shortcut owned by checkout); broker-free chain proof (`backend/app/tests/runtime/test_chain_e2e.py`) and gated real-broker proof in CI (`backend/app/tests/integration/test_rabbitmq_integration.py` + rabbitmq service in `.github/workflows/api-ci.yml`). Live broker delivery requires RabbitMQ. Not claimed: production deployment, operations/runbooks, observability, saga orchestration, or dead-letter handling.
+Delivered: outbox scheduler + RabbitMQ publisher + AMQP consumer wired into the app lifespan with six durable queues and idempotent handlers, driving the delivered five-state order lifecycle (`pending` → `inventory_reserved` → `payment_authorized` → `confirmed`/`cancelled`, plus the synchronous `pending` → `confirmed` shortcut owned by checkout); broker-free chain proof (`backend/app/tests/runtime/test_chain_e2e.py`) and gated real-broker proof in CI (`backend/app/tests/integration/test_rabbitmq_integration.py` + rabbitmq service in `.github/workflows/api-ci.yml`). Live broker delivery requires RabbitMQ. Not claimed: production deployment, operations, or saga orchestration; bounded redelivery and dead-letter parking are recorded in [ADR 0008](./0008-own-messaging-resilience.md), and the operator surfaces in [docs/RUNBOOK.md](../RUNBOOK.md).
 
 ## Context
 
