@@ -61,7 +61,12 @@ class MessageConsumer:
         self._queues: list[Any] = []
 
     async def connect(self) -> None:
-        self._connection = await aio_pika.connect_robust(self._amqp_url)
+        # A plain connection, not ``connect_robust``: the robust variant owns an
+        # internal reconnect supervisor task that survives shutdown and keeps the
+        # event loop from finishing (issue #119). Reconnection is instead owned by
+        # ``MessagingRuntime``, which supervises ``connect``/``wait_closed`` and can
+        # cancel and await every task it creates.
+        self._connection = await aio_pika.connect(self._amqp_url)
         self._channel = await self._connection.channel()
         await self._channel.set_qos(prefetch_count=1)
         self._exchange = await self._channel.declare_exchange(
@@ -80,9 +85,23 @@ class MessageConsumer:
         for q in self._queues:
             await q.consume(self._handle_message, no_ack=False)
 
+    async def wait_closed(self) -> None:
+        """Resolve when the broker drops the connection, so the owner can reconnect."""
+        connection = self._connection
+        if connection is None:
+            return
+        closed = getattr(connection, "closed", None)
+        if closed is None:
+            return
+        await closed
+
     async def close(self) -> None:
-        if self._connection is not None:
-            await self._connection.close()
+        connection, self._connection = self._connection, None
+        self._queues = []
+        self._exchange = None
+        self._channel = None
+        if connection is not None and not connection.is_closed:
+            await connection.close()
 
     async def _handle_message(self, message: Any) -> None:
         headers = getattr(message, "headers", None) or {}

@@ -46,7 +46,7 @@ def _sf():
 
 
 async def _connect(c):
-    with patch("app.shared.messaging.consumer.aio_pika.connect_robust") as mc:
+    with patch("app.shared.messaging.consumer.aio_pika.connect") as mc:
         conn = AsyncMock()
         ch = AsyncMock()
         ex = AsyncMock()
@@ -104,7 +104,7 @@ class TestTopology:
                 f3,
             ),
         ]
-        with patch("app.shared.messaging.consumer.aio_pika.connect_robust") as mc:
+        with patch("app.shared.messaging.consumer.aio_pika.connect") as mc:
             conn = AsyncMock()
             ch = AsyncMock()
             ex = AsyncMock()

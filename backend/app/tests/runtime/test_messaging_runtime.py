@@ -12,9 +12,20 @@ async def _fast_sleep(_: float) -> None:
     await asyncio.sleep(0.005)
 
 
+class _Collect(logging.Handler):
+    """Capture this module's records without depending on root propagation."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
+
+
 class TestBrokerDownHealthy:
     @pytest.mark.asyncio
-    async def test_start_returns_when_broker_down(self, caplog):
+    async def test_start_returns_when_broker_down(self):
         pub = AsyncMock()
         pub.connect = AsyncMock(side_effect=Exception("down"))
         pub.close = AsyncMock()
@@ -27,11 +38,21 @@ class TestBrokerDownHealthy:
         rt = MessagingRuntime(
             pub, con, worker, 0.05, 10, sleep=_fast_sleep, jitter=lambda lo, hi: 0.005
         )
-        with caplog.at_level(logging.WARNING, logger="app.messaging_runtime"):
+        collector = _Collect()
+        target = logging.getLogger("app.messaging_runtime")
+        previous_level, previous_disabled = target.level, target.disabled
+        target.addHandler(collector)
+        target.setLevel(logging.DEBUG)
+        target.disabled = False
+        try:
             await asyncio.wait_for(rt.start(), timeout=0.5)
             await asyncio.sleep(0.02)
             assert pub.connect.await_count >= 1
-            assert "connect_retry" in caplog.text
+            assert any("connect_retry" in m for m in collector.messages)
+        finally:
+            target.removeHandler(collector)
+            target.setLevel(previous_level)
+            target.disabled = previous_disabled
         await asyncio.wait_for(rt.stop(), timeout=2.0)
 
     @pytest.mark.asyncio

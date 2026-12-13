@@ -283,6 +283,8 @@ class MessagingRuntime:
         *,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         jitter: Callable[[float, float], float] = random.uniform,
+        task_timeout: float = 2.0,
+        close_timeout: float = 10.0,
     ) -> None:
         self._publisher = publisher
         self._consumer = consumer
@@ -291,6 +293,8 @@ class MessagingRuntime:
         self._batch_size = batch_size
         self._sleep = sleep
         self._jitter = jitter
+        self._task_timeout = task_timeout
+        self._close_timeout = close_timeout
         self._scheduler_task: asyncio.Task | None = None
         self._publisher_task: asyncio.Task | None = None
         self._consumer_task: asyncio.Task | None = None
@@ -303,16 +307,25 @@ class MessagingRuntime:
         self._scheduler_task = asyncio.create_task(self._scheduler_loop())
         if self._publisher is not None:
             self._publisher_task = asyncio.create_task(
-                self._retry_loop(self._publisher.connect, "publisher")
+                self._supervise(
+                    "publisher",
+                    self._publisher.connect,
+                    getattr(self._publisher, "wait_closed", None),
+                )
             )
         if self._consumer is not None:
+            consumer = self._consumer
 
-            async def _cons() -> None:
-                await self._consumer.connect()  # type: ignore[union-attr]
-                await self._consumer.start()  # type: ignore[union-attr]
+            async def _connect_consumer() -> None:
+                await consumer.connect()
+                await consumer.start()
 
             self._consumer_task = asyncio.create_task(
-                self._retry_loop(_cons, "consumer")
+                self._supervise(
+                    "consumer",
+                    _connect_consumer,
+                    getattr(consumer, "wait_closed", None),
+                )
             )
         logger.info(
             "messaging_runtime_started poll_interval=%s batch_size=%s",
@@ -320,13 +333,26 @@ class MessagingRuntime:
             self._batch_size,
         )
 
-    async def _retry_loop(self, fn: Callable[[], Awaitable[None]], name: str) -> None:
+    async def _supervise(
+        self,
+        name: str,
+        connect: Callable[[], Awaitable[None]],
+        wait_closed: Callable[[], Awaitable[None]] | None,
+    ) -> None:
+        """Own the connection for the lifetime of the runtime.
+
+        Brokers drop, so a connection that succeeds once is not a connection
+        forever: after a successful connect the supervisor parks on
+        ``wait_closed`` and reconnects with jittered backoff when the broker goes
+        away. Because the loop lives in one cancellable task, ``stop()`` can
+        finish it deterministically, which is what ``connect_robust`` prevented.
+        """
         attempt = 0
         while not self._stop.is_set():
             try:
-                await fn()
-                logger.info("messaging_%s_connected", name)
-                return
+                await connect()
+            except asyncio.CancelledError:
+                raise
             except Exception:
                 delay = _jittered_backoff(attempt, jitter=self._jitter)
                 logger.warning(
@@ -336,10 +362,23 @@ class MessagingRuntime:
                     delay,
                 )
                 attempt += 1
-                try:
-                    await self._sleep(delay)
-                except asyncio.CancelledError:
-                    return
+                await self._sleep(delay)
+                continue
+            logger.info("messaging_%s_connected", name)
+            attempt = 0
+            if wait_closed is None:
+                return
+            try:
+                await wait_closed()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("messaging_%s_wait_closed_failed", name)
+            if self._stop.is_set():
+                return
+            delay = _jittered_backoff(attempt, jitter=self._jitter)
+            logger.warning("messaging_%s_connection_lost delay=%.2f", name, delay)
+            await self._sleep(delay)
 
     async def _scheduler_loop(self) -> None:
         while not self._stop.is_set():
@@ -359,40 +398,55 @@ class MessagingRuntime:
         if self._stopped:
             return
         self._stop.set()
-        if self._scheduler_task is not None:
-            self._scheduler_task.cancel()
-            try:
-                await asyncio.wait_for(self._scheduler_task, timeout=2.0)
-            except (asyncio.CancelledError, asyncio.TimeoutError):
-                pass
-            except Exception:
-                logger.exception("messaging_scheduler_stop_failed")
-        for t in (self._publisher_task, self._consumer_task):
-            if t is not None:
-                t.cancel()
-                try:
-                    await asyncio.wait_for(t, timeout=2.0)
-                except (asyncio.CancelledError, asyncio.TimeoutError):
-                    pass
+        scheduler, self._scheduler_task = self._scheduler_task, None
+        if scheduler is not None:
+            scheduler.cancel()
+            await self._drain(scheduler, "messaging_scheduler_stop_failed")
+        for task, label in (
+            (self._publisher_task, "publisher"),
+            (self._consumer_task, "consumer"),
+        ):
+            if task is None:
+                continue
+            task.cancel()
+            await self._drain(task, f"messaging_{label}_stop_failed")
+        self._publisher_task = None
+        self._consumer_task = None
 
         async def _close() -> None:
             if self._publisher is not None:
                 try:
-                    await self._publisher.close()  # type: ignore[union-attr]
+                    await self._publisher.close()
                 except Exception:
                     logger.exception("messaging_publisher_close_failed")
             if self._consumer is not None:
                 try:
-                    await self._consumer.close()  # type: ignore[union-attr]
+                    await self._consumer.close()
                 except Exception:
                     logger.exception("messaging_consumer_close_failed")
 
         try:
-            await asyncio.wait_for(_close(), timeout=10.0)
+            await asyncio.wait_for(_close(), timeout=self._close_timeout)
         except asyncio.TimeoutError:
             logger.error("messaging_runtime_shutdown_timeout")
         self._stopped = True
         logger.info("messaging_runtime_stopped")
+
+    async def _drain(self, task: asyncio.Task, failure_log: str) -> None:
+        """Finish one owned task, bounded, so ``stop()`` never waits forever."""
+        try:
+            await asyncio.wait_for(task, timeout=self._task_timeout)
+        except asyncio.TimeoutError:
+            if not task.done():
+                logger.error(failure_log)
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            # Distinguish the drained task's own cancellation from a caller that
+            # cancelled ``stop()``: swallowing the latter would hang it forever.
+            if current is not None and current.cancelling():
+                raise
+        except Exception:
+            logger.exception(failure_log)
 
 
 def create_messaging_runtime(
@@ -407,25 +461,18 @@ def create_messaging_runtime(
 ) -> MessagingRuntime:
     poll = settings.rabbitmq_outbox_poll_interval
     batch = settings.rabbitmq_outbox_batch_size
-    if outbox_worker is None:
-        from app.shared.messaging.outbox_worker import OutboxWorker
-        from app.shared.messaging.rabbitmq_publisher import RabbitMQPublisher
-
-        pub = publisher or RabbitMQPublisher(settings.rabbitmq_url)
-        worker = OutboxWorker(session_factory, pub)
-        cons = (
-            consumer
-            if consumer is not None
-            else _create_wired_consumer(session_factory, settings)
-        )
-        return MessagingRuntime(
-            pub, cons, worker, poll, batch, sleep=sleep, jitter=jitter
-        )
     cons = (
         consumer
         if consumer is not None
         else _create_wired_consumer(session_factory, settings)
     )
-    return MessagingRuntime(
-        publisher, cons, outbox_worker, poll, batch, sleep=sleep, jitter=jitter
-    )
+    if outbox_worker is not None:
+        return MessagingRuntime(
+            publisher, cons, outbox_worker, poll, batch, sleep=sleep, jitter=jitter
+        )
+    from app.shared.messaging.outbox_worker import OutboxWorker
+    from app.shared.messaging.rabbitmq_publisher import RabbitMQPublisher
+
+    pub = publisher or RabbitMQPublisher(settings.rabbitmq_url)
+    worker = OutboxWorker(session_factory, pub)
+    return MessagingRuntime(pub, cons, worker, poll, batch, sleep=sleep, jitter=jitter)

@@ -21,7 +21,11 @@ class RabbitMQPublisher:
         self._exchange: Any = None
 
     async def connect(self) -> None:
-        self._connection = await aio_pika.connect_robust(self._amqp_url)
+        # Plain connection: ``connect_robust`` leaves a reconnect supervisor task
+        # behind that outlives shutdown (issue #119). ``MessagingRuntime`` supervises
+        # reconnection through ``wait_closed`` instead, so every task it owns is
+        # cancelled and awaited before ``stop()`` returns.
+        self._connection = await aio_pika.connect(self._amqp_url)
         self._channel = await self._connection.channel()
         self._exchange = await self._channel.declare_exchange(
             self._exchange_name, aio_pika.ExchangeType.TOPIC, durable=True
@@ -48,6 +52,19 @@ class RabbitMQPublisher:
             event.aggregate_id,
         )
 
+    async def wait_closed(self) -> None:
+        """Resolve when the broker drops the connection, so the owner can reconnect."""
+        connection = self._connection
+        if connection is None:
+            return
+        closed = getattr(connection, "closed", None)
+        if closed is None:
+            return
+        await closed
+
     async def close(self) -> None:
-        if self._connection is not None:
-            await self._connection.close()
+        connection, self._connection = self._connection, None
+        self._channel = None
+        self._exchange = None
+        if connection is not None and not connection.is_closed:
+            await connection.close()
