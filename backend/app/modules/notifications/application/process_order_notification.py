@@ -30,12 +30,17 @@ class ProcessOrderNotification:
             return
         order_id = UUID(str(aggregate_id))
         if event_type == "OrderConfirmed":
+            status = "confirmed"
             content = "Your order has been confirmed"
         elif event_type == "OrderCancelled":
+            status = "cancelled"
             content = "Your order could not be completed"
         else:
             raise ValueError(f"unsupported event_type: {event_type}")
         await self._notifier.execute(
-            order_id=order_id, channel=NOTIFICATION_CHANNEL, content=content
+            order_id=order_id,
+            channel=NOTIFICATION_CHANNEL,
+            content=content,
+            status=status,
         )
         await self._idempotency.mark_processed(event_id, CONSUMER_NAME)
