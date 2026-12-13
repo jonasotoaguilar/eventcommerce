@@ -18,6 +18,9 @@ class _S:
     rabbitmq_url = "amqp://x/"
     rabbitmq_outbox_poll_interval = 0.05
     rabbitmq_outbox_batch_size = 10
+    rabbitmq_outbox_max_attempts = 10
+    rabbitmq_consumer_max_attempts = 5
+    rabbitmq_dead_letter_exchange = "order.events.dlx"
 
 
 def _sf():

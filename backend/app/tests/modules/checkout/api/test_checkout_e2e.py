@@ -29,10 +29,15 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 import pytest_asyncio
+from dependency_injector import providers
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app import create_app
+from app.modules.checkout.api.container import checkout_container
+from app.modules.payments.infrastructure.simulated_provider import (
+    SimulatedPaymentProvider,
+)
 from app.modules.iam.api.dependencies import get_current_user
 from app.modules.iam.application.tokens import CurrentUser
 from app.modules.cart.infrastructure.models import CartItemModel, CartModel  # noqa: F401
@@ -139,17 +144,20 @@ async def client(
 
 @pytest.fixture
 def deterministic_payments() -> Generator[None, None, None]:
-    """Swap the payment policy the container wires into AuthorizePayment.
+    """Swap the authorization adapter the checkout container wires.
 
-    The container builds ``AuthorizePayment`` without an explicit policy,
-    so its constructor reads the module-level ``is_payment_approved``
-    default at construction time — patched here per test.
+    The container builds its provider through ``authorization_provider``, so the
+    seam is that DI provider, not the module-level default of ``AuthorizePayment``:
+    overriding it keeps the documented approve-below-100 policy the e2e
+    scenarios assert.
     """
-    with patch(
-        "app.modules.payments.application.authorize_payment.is_payment_approved",
-        _approve_below_100,
-    ):
+    checkout_container.authorization_provider.override(
+        providers.Object(SimulatedPaymentProvider(_approve_below_100))
+    )
+    try:
         yield
+    finally:
+        checkout_container.authorization_provider.reset_override()
 
 
 @pytest.fixture

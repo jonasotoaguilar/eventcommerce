@@ -305,6 +305,7 @@ class Checkout:
                 order_id=order.id,
                 channel=NOTIFICATION_CHANNEL,
                 content=_notification_content(order.status),
+                status=order.status,
             )
             await self._session.commit()
         except Exception:

@@ -19,11 +19,14 @@ covers the full browse-to-track journey:
   updates, and an honest manual refresh control.
 
 The operator console (`/operator`, behind `OperatorRoute` and the `operator`
-role) covers catalog browsing with stock editing (`/operator/catalog`), the
-order queue with confirm/cancel (`/operator/orders`), and the deterministic
-payment simulation panel (`/operator/payments`). The three screens read
-`GET /api/v1/operator/*` and reuse the delivered catalog, inventory and
-orders write routes instead of operator-only writes.
+role) covers catalog browsing with product creation and stock editing
+(`/operator/catalog`), the order queue with confirm/cancel
+(`/operator/orders`), and the deterministic payment simulation panel
+(`/operator/payments`). The three screens read `GET /api/v1/operator/*`
+and reuse the delivered catalog, inventory and orders write routes instead
+of operator-only writes. Registration creates shoppers only, so an
+operator account is provisioned from the backend with
+`uv run python -m app.cli grant-operator --email <email>`.
 
 ## Prerequisites
 
@@ -55,5 +58,7 @@ npm run build
   an action.
 - No `.env` file is needed: the API base defaults to same-origin `/api/v1`
   and the dev proxy forwards `/api` to `http://localhost:8000`.
-- Future work stays outside this slice: real payments, saga-DLQ handling,
-  observability, and deployment.
+- Backend surfaces outside this client: `GET /health`, `GET /ready` and
+  `GET /metrics`, dead-letter parking, and the `EVENTCOMMERCE_PAYMENT_PROVIDER`
+  switch are documented in `../docs/RUNBOOK.md`. Future work stays outside this
+  slice: saga orchestration and production deployment.

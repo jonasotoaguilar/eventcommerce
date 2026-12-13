@@ -6,7 +6,7 @@ Accepted (current implementation)
 
 ## Context
 
-There is no authentication or authorization code today. The portfolio goal is to demonstrate an end-to-end commerce backend, including JWT role-based access, not just to call an external IdP.
+Authentication and authorization are delivered as an owned context: registration, login, HS256 access tokens, rotating refresh tokens, and in-process rate limiting live in `backend/app/modules/iam/` (`api/dependencies.py`, `application/tokens.py`, `application/refresh_tokens.py`, `api/rate_limit.py`). The portfolio goal is to demonstrate an end-to-end commerce backend, including JWT role-based access, not just to call an external IdP.
 
 ## Decision
 
@@ -30,3 +30,7 @@ Build IAM as an owned `iam` bounded context with JWT registration, login, and ro
 
 - [PRD.md](../../PRD.md) — MVP Target / IAM
 - [GLOSSARY.md](../GLOSSARY.md) — bounded context
+- `backend/app/modules/iam/api/dependencies.py` — bearer verification and role enforcement at API boundaries
+- `backend/app/modules/iam/application/tokens.py` — access-token encode/decode
+- `backend/app/modules/iam/application/refresh_tokens.py` — refresh-token family rotation
+- `backend/app/modules/iam/api/rate_limit.py` — in-process credential rate limiting

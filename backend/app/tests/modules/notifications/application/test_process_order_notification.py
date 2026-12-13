@@ -11,13 +11,15 @@ from app.modules.notifications.application.process_order_notification import (
 
 class FakeNotifier:
     def __init__(self, *, fail: bool = False) -> None:
-        self.calls: list[tuple[object, str, str]] = []
+        self.calls: list[tuple[object, str, str, str]] = []
         self._fail = fail
 
-    async def execute(self, order_id, channel, content):  # type: ignore[no-untyped-def]
+    async def execute(  # type: ignore[no-untyped-def]
+        self, *, order_id, channel, content, status
+    ):
         if self._fail:
             raise RuntimeError("channel down")
-        self.calls.append((order_id, channel, content))
+        self.calls.append((order_id, channel, content, status))
         # mimic Notification return
         return None
 
@@ -46,10 +48,11 @@ async def test_confirmed_notifies_once_and_marks_processed() -> None:
         payload={}, event_id=eid, event_type="OrderConfirmed", aggregate_id=str(oid)
     )
     assert len(notifier.calls) == 1
-    order_id, channel, content = notifier.calls[0]
+    order_id, channel, content, status = notifier.calls[0]
     assert str(order_id) == str(oid)
     assert channel == "email"
     assert content == "Your order has been confirmed"
+    assert status == "confirmed"
     assert await idem.is_processed(eid, "ProcessOrderNotification")
     assert idem.mark_calls == [(eid, "ProcessOrderNotification")]
 
@@ -65,9 +68,10 @@ async def test_cancelled_notifies_with_cancelled_content() -> None:
         payload={}, event_id=eid, event_type="OrderCancelled", aggregate_id=str(oid)
     )
     assert len(notifier.calls) == 1
-    _, channel, content = notifier.calls[0]
+    _, channel, content, status = notifier.calls[0]
     assert channel == "email"
     assert content == "Your order could not be completed"
+    assert status == "cancelled"
     assert await idem.is_processed(eid, "ProcessOrderNotification")
 
 

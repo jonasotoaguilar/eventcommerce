@@ -46,7 +46,7 @@ def _sf():
 
 
 async def _connect(c):
-    with patch("app.shared.messaging.consumer.aio_pika.connect_robust") as mc:
+    with patch("app.shared.messaging.consumer.aio_pika.connect") as mc:
         conn = AsyncMock()
         ch = AsyncMock()
         ex = AsyncMock()
@@ -104,35 +104,38 @@ class TestTopology:
                 f3,
             ),
         ]
-        with patch("app.shared.messaging.consumer.aio_pika.connect_robust") as mc:
+        with patch("app.shared.messaging.consumer.aio_pika.connect") as mc:
             conn = AsyncMock()
             ch = AsyncMock()
             ex = AsyncMock()
             q1 = AsyncMock()
             q2 = AsyncMock()
             q3 = AsyncMock()
+            dead = AsyncMock()
             conn.channel.return_value = ch
             ch.declare_exchange.return_value = ex
             ch.declare_queue.side_effect = lambda n, durable=False, **kw: {
                 "inventory.order_created": q1,
                 "orders.inventory_result": q2,
                 "notifications.order_terminal": q3,
-            }[n]
+            }.get(n, dead)
             mc.return_value = conn
             c = MessageConsumer("amqp://x/", bs, _sf())
             await c.connect()
             mc.assert_awaited_once_with("amqp://x/")
-            ch.declare_exchange.assert_awaited_once()
-            _, kw = ch.declare_exchange.await_args
-            assert kw.get("durable") is True
+            assert ch.declare_exchange.await_count == 2
+            first, first_kw = ch.declare_exchange.await_args_list[0]
+            assert first_kw.get("durable") is True
             import aio_pika
 
-            a, kw = ch.declare_exchange.await_args
             assert (
-                kw.get("type") == aio_pika.ExchangeType.TOPIC
-                or a[1] == aio_pika.ExchangeType.TOPIC
+                first_kw.get("type") == aio_pika.ExchangeType.TOPIC
+                or first[1] == aio_pika.ExchangeType.TOPIC
             )
-            assert ch.declare_queue.await_count == 3
+            # six binding queues plus the unreadable-header parking fallback
+            assert ch.declare_queue.await_count == 7
+            declared = [c.args[0] for c in ch.declare_queue.await_args_list]
+            assert "order.events.unroutable" in declared
             for call in ch.declare_queue.await_args_list:
                 assert call.kwargs.get("durable") is True
             ch.set_qos.assert_awaited_once_with(prefetch_count=1)
@@ -229,5 +232,7 @@ class TestDispatch:
         m.message_id = "evt-456"
         with caplog.at_level(logging.ERROR, logger="app.shared.messaging.consumer"):
             await c._handle_message(m)
-        m.nack.assert_awaited_once_with(requeue=True)
-        m.ack.assert_not_awaited()
+        # S7: a failed delivery is republished with a bumped attempt, not requeued
+        # forever; the original is acked only after the bump was published.
+        m.ack.assert_awaited_once()
+        m.nack.assert_not_awaited()

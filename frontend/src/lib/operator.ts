@@ -68,7 +68,92 @@ export interface ProductUpdateChanges {
   active?: boolean;
 }
 
-/** Product shape returned by `PATCH /api/v1/catalog/{product_id}`. */
+/** New-product body for the operator-only `POST /api/v1/catalog` route. */
+export interface ProductCreateInput {
+  id: string;
+  name: string;
+  description: string | null;
+  price: string;
+  currency: string;
+  active: boolean;
+}
+
+/** Raw product fields as typed into one of the operator product forms. */
+export interface ProductFieldDraft {
+  name: string;
+  description: string;
+  price: string;
+  currency: string;
+}
+
+export interface ValidatedProductFields {
+  name: string;
+  description: string | null;
+  price: string;
+  currency: string;
+}
+
+export type ProductFieldsResult =
+  | { ok: true; fields: ValidatedProductFields }
+  | { ok: false; error: string };
+
+/**
+ * Field rules shared by both operator product writes: required name,
+ * non-negative numeric price, 3-letter currency, and an empty
+ * description cleared to `null`. They run before any request so a bad
+ * draft fails locally instead of round-tripping to a 422.
+ */
+export function validateProductFields(
+  draft: ProductFieldDraft,
+): ProductFieldsResult {
+  const name = draft.name.trim();
+  if (name.length === 0) return { ok: false, error: "Name is required." };
+  const price = draft.price.trim();
+  if (price.length === 0 || !Number.isFinite(Number(price)) || Number(price) < 0)
+    return { ok: false, error: "Price must be a number of 0 or more." };
+  const currency = draft.currency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency))
+    return { ok: false, error: "Currency must be a 3-letter code such as USD." };
+  const description = draft.description.trim();
+  return {
+    ok: true,
+    fields: {
+      name,
+      description: description.length === 0 ? null : description,
+      price,
+      currency,
+    },
+  };
+}
+
+export interface ProductCreateDraft extends ProductFieldDraft {
+  id: string;
+  active: boolean;
+}
+
+export type ValidatedProductCreate =
+  | { ok: true; value: ProductCreateInput }
+  | { ok: false; error: string };
+
+/**
+ * Validate a new product typed into the operator catalog. The id is
+ * client-supplied (the backend answers 409 when it already exists), so
+ * a blank id is caught here like the other fields.
+ */
+export function validateProductCreate(
+  draft: ProductCreateDraft,
+): ValidatedProductCreate {
+  const id = draft.id.trim();
+  if (id.length === 0) return { ok: false, error: "Product id is required." };
+  const validated = validateProductFields(draft);
+  if (!validated.ok) return validated;
+  return { ok: true, value: { id, ...validated.fields, active: draft.active } };
+}
+
+/**
+ * Product shape returned by the operator catalog writes
+ * (`POST /api/v1/catalog` and `PATCH /api/v1/catalog/{product_id}`).
+ */
 export interface UpdatedProduct {
   id: string;
   name: string;
@@ -307,6 +392,14 @@ export function createOperatorApi(api: ApiClient) {
       return api.get<PaymentSimulation>(
         `/operator/payments/simulation${query}`,
       );
+    },
+    /**
+     * Create a product through the delivered operator route. Creation
+     * seeds an inventory row at zero stock, so the caller reloads the
+     * catalog read instead of guessing the joined stock figures.
+     */
+    createProduct(input: ProductCreateInput): Promise<UpdatedProduct> {
+      return api.post<UpdatedProduct>("/catalog", input);
     },
     /**
      * Edit a product through the delivered operator route. `changes`

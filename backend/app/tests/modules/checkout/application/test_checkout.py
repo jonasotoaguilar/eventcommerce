@@ -20,7 +20,7 @@ from collections.abc import AsyncIterator
 from decimal import Decimal
 from typing import Any
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -39,6 +39,9 @@ from app.modules.checkout.application.helpers import hash_key, serialize_respons
 from app.modules.inventory.domain.entities import Inventory
 from app.modules.inventory.infrastructure.sqlalchemy_repository import (
     SqlAlchemyInventoryRepository,
+)
+from app.modules.notifications.application.process_order_notification import (
+    ProcessOrderNotification,
 )
 from app.modules.notifications.application.send_order_notification import (
     SendOrderNotification,
@@ -393,6 +396,60 @@ class TestCheckoutOwnership:
         assert cancel_calls == [CANCEL_REASON_INSUFFICIENT_STOCK]
         assert result.body["status"] == "cancelled"
         assert result.body["cancel_reason"] == CANCEL_REASON_INSUFFICIENT_STOCK
+
+
+class TestTerminalNotificationDedup:
+    """S11: the checkout notify and the consumer converge on one row."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("approve", "event_type", "event_payload", "content"),
+        [
+            (
+                True,
+                "OrderConfirmed",
+                {"status": "confirmed"},
+                "Your order has been confirmed",
+            ),
+            (
+                False,
+                "OrderCancelled",
+                {"status": "cancelled", "reason": CANCEL_REASON_PAYMENT_DECLINED},
+                "Your order could not be completed",
+            ),
+        ],
+    )
+    async def test_consumer_does_not_duplicate_the_checkout_notification(
+        self,
+        db_session,
+        approve: bool,
+        event_type: str,
+        event_payload: dict[str, Any],
+        content: str,
+    ) -> None:
+        await _seed_inventory(db_session, 10)
+        checkout = _build_checkout(db_session, approve=approve)
+        result = await checkout.execute(_request())
+        order_id = UUID(result.body["order_id"])
+
+        handler = ProcessOrderNotification(
+            SendOrderNotification(SqlAlchemyNotificationRepository(db_session)),
+            ProcessedEventStore(db_session),
+        )
+        await handler.execute(
+            payload=event_payload,
+            event_id=str(uuid4()),
+            event_type=event_type,
+            aggregate_id=str(order_id),
+        )
+
+        notifications = (
+            (await db_session.execute(select(NotificationModel))).scalars().all()
+        )
+        assert len(notifications) == 1
+        assert notifications[0].order_id == order_id
+        assert notifications[0].channel == "email"
+        assert notifications[0].content == content
 
 
 class TestHelpers:

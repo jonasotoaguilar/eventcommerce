@@ -15,7 +15,7 @@ class TestRabbitMQPublisher:
     @pytest.mark.asyncio
     async def test_connect_declares_exchange(self) -> None:
         with patch(
-            "app.shared.messaging.rabbitmq_publisher.aio_pika.connect_robust"
+            "app.shared.messaging.rabbitmq_publisher.aio_pika.connect"
         ) as mock_connect:
             mock_conn = AsyncMock()
             mock_channel = AsyncMock()
@@ -33,7 +33,7 @@ class TestRabbitMQPublisher:
     @pytest.mark.asyncio
     async def test_publish_sends_message(self) -> None:
         with patch(
-            "app.shared.messaging.rabbitmq_publisher.aio_pika.connect_robust"
+            "app.shared.messaging.rabbitmq_publisher.aio_pika.connect"
         ) as mock_connect:
             mock_conn = AsyncMock()
             mock_channel = AsyncMock()
@@ -70,7 +70,7 @@ class TestRabbitMQPublisher:
     @pytest.mark.asyncio
     async def test_publish_persistent_headers_no_payload_log(self, caplog) -> None:
         with patch(
-            "app.shared.messaging.rabbitmq_publisher.aio_pika.connect_robust"
+            "app.shared.messaging.rabbitmq_publisher.aio_pika.connect"
         ) as mock_connect:
             mock_conn = AsyncMock()
             mock_channel = AsyncMock()

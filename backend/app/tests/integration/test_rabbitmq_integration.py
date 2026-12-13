@@ -91,7 +91,7 @@ async def test_rabbitmq_persistent_survives_restart_and_explain_uses_index() -> 
     payload = {"customer_id": "cus_123", "items": [{"product_id": "p1", "quantity": 1}]}
     # Broker must be reachable when enabled — failure is hard, not a skip
     connect = await asyncio.wait_for(
-        aio_pika.connect_robust(amqp_url),  # type: ignore[arg-type]
+        aio_pika.connect(amqp_url),  # type: ignore[arg-type]
         timeout=5.0,
     )
 
@@ -125,7 +125,7 @@ async def test_rabbitmq_persistent_survives_restart_and_explain_uses_index() -> 
         await connect.close()
         await asyncio.sleep(0.2)
         connect2 = await asyncio.wait_for(
-            aio_pika.connect_robust(amqp_url),  # type: ignore[arg-type]
+            aio_pika.connect(amqp_url),  # type: ignore[arg-type]
             timeout=5.0,
         )
         ch2 = await connect2.channel()

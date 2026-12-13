@@ -52,11 +52,36 @@ class SqlAlchemyOutboxRepository:
         result = await self._session.execute(
             select(OutboxEventModel)
             .where(OutboxEventModel.status == "pending")
+            .where(OutboxEventModel.failed_at.is_(None))
             .order_by(OutboxEventModel.created_at)
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
         return [OutboxEvent(row) for row in result.scalars().all()]
+
+    async def record_publish_failure(
+        self, event_id: UUID, error: str, max_attempts: int
+    ) -> bool:
+        """Count one failed publish; park the event when the bound is reached.
+
+        Returns ``True`` when the event is now parked in the terminal
+        ``failed`` state and must not be retried on later polls.
+        """
+        result = await self._session.execute(
+            select(OutboxEventModel).where(OutboxEventModel.id == event_id)
+        )
+        orm = result.scalar_one_or_none()
+        if orm is None:
+            return False
+        orm.attempts = (orm.attempts or 0) + 1
+        orm.last_error = error[:500]
+        if orm.attempts >= max_attempts:
+            orm.status = "failed"
+            orm.failed_at = datetime.now(timezone.utc)
+            await self._session.flush()
+            return True
+        await self._session.flush()
+        return False
 
     async def mark_published(self, event_id: UUID) -> None:
         result = await self._session.execute(

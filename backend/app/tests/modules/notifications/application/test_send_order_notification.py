@@ -32,7 +32,10 @@ class TestSendOrderNotification:
         repo = InMemoryNotificationRepository()
         use_case = SendOrderNotification(repo)
         notification = await use_case.execute(
-            order_id=uuid4(), channel="email", content="Your order is confirmed"
+            order_id=uuid4(),
+            channel="email",
+            content="Your order is confirmed",
+            status="confirmed",
         )
 
         assert notification.channel == "email"
@@ -40,8 +43,34 @@ class TestSendOrderNotification:
         assert len(repo.notifications) == 1
 
     @pytest.mark.asyncio
+    async def test_second_notification_for_same_terminal_status_is_the_stored_row(
+        self,
+    ) -> None:
+        repo = InMemoryNotificationRepository()
+        use_case = SendOrderNotification(repo)
+        order_id = uuid4()
+        first = await use_case.execute(
+            order_id=order_id,
+            channel="email",
+            content="Your order has been confirmed",
+            status="confirmed",
+        )
+
+        second = await use_case.execute(
+            order_id=order_id,
+            channel="email",
+            content="Your order has been confirmed",
+            status="confirmed",
+        )
+
+        assert second == first
+        assert len(repo.notifications) == 1
+
+    @pytest.mark.asyncio
     async def test_unsupported_channel_raises(self) -> None:
         repo = InMemoryNotificationRepository()
         use_case = SendOrderNotification(repo)
         with pytest.raises(ChannelNotSupportedError, match="not supported"):
-            await use_case.execute(order_id=uuid4(), channel="fax", content="hello")
+            await use_case.execute(
+                order_id=uuid4(), channel="fax", content="hello", status="confirmed"
+            )
