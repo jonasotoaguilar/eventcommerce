@@ -306,6 +306,16 @@ class MessagingRuntime:
         self._consumer_task: asyncio.Task | None = None
         self._stop = asyncio.Event()
         self._stopped = False
+        self._connected: dict[str, bool] = {}
+
+    def status(self) -> dict[str, bool]:
+        """Readiness view of every component this runtime owns."""
+        return {
+            "scheduler": self._scheduler_task is not None
+            and not self._scheduler_task.done(),
+            "publisher": self._connected.get("publisher", self._publisher is None),
+            "consumer": self._connected.get("consumer", self._consumer is None),
+        }
 
     async def start(self) -> None:
         self._stop.clear()
@@ -358,8 +368,10 @@ class MessagingRuntime:
             try:
                 await connect()
             except asyncio.CancelledError:
+                self._connected[name] = False
                 raise
             except Exception:
+                self._connected[name] = False
                 delay = _jittered_backoff(attempt, jitter=self._jitter)
                 logger.warning(
                     "messaging_%s_connect_retry attempt=%s delay=%.2f",
@@ -371,6 +383,7 @@ class MessagingRuntime:
                 await self._sleep(delay)
                 continue
             logger.info("messaging_%s_connected", name)
+            self._connected[name] = True
             attempt = 0
             if wait_closed is None:
                 return
@@ -379,9 +392,11 @@ class MessagingRuntime:
             except asyncio.CancelledError:
                 raise
             except Exception:
+                self._connected[name] = False
                 logger.exception("messaging_%s_wait_closed_failed", name)
             if self._stop.is_set():
                 return
+            self._connected[name] = False
             delay = _jittered_backoff(attempt, jitter=self._jitter)
             logger.warning("messaging_%s_connection_lost delay=%.2f", name, delay)
             await self._sleep(delay)
@@ -418,6 +433,7 @@ class MessagingRuntime:
             await self._drain(task, f"messaging_{label}_stop_failed")
         self._publisher_task = None
         self._consumer_task = None
+        self._connected = {}
 
         async def _close() -> None:
             if self._publisher is not None:

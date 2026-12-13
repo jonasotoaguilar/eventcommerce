@@ -7,6 +7,8 @@ import aio_pika
 from aio_pika import DeliveryMode
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.shared.observability.metrics import increment
+
 logger = logging.getLogger(__name__)
 
 ATTEMPT_HEADER = "x-attempts"
@@ -160,6 +162,7 @@ class MessageConsumer:
             headers[ATTEMPT_HEADER],
             error[:_MAX_ERROR_CHARS],
         )
+        increment("consumer_dead_lettered_total", {"queue": routing_key})
         await message.ack()
 
     async def _redeliver(
@@ -195,6 +198,7 @@ class MessageConsumer:
             attempts,
             error[:_MAX_ERROR_CHARS],
         )
+        increment("consumer_redelivery_total", {"queue": binding.queue})
         await message.ack()
 
     async def _handle_message(self, message: Any) -> None:
@@ -257,6 +261,7 @@ class MessageConsumer:
             aggregate_id,
             binding.queue,
         )
+        increment("consumer_dispatched_total", {"queue": binding.queue})
         try:
             async with self._session_factory() as session:
                 async with session.begin():
@@ -281,6 +286,7 @@ class MessageConsumer:
                 event_type,
                 binding.queue,
             )
+            increment("consumer_handler_failures_total", {"queue": binding.queue})
             await self._redeliver(message, binding, f"{type(exc).__name__}: {exc}")
 
 

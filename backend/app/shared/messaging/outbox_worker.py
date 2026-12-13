@@ -5,6 +5,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.shared.messaging.outbox_repository import SqlAlchemyOutboxRepository
+from app.shared.observability.metrics import increment
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,9 @@ class OutboxWorker:
                             event.aggregate_id,
                             self._max_attempts,
                         )
+                        increment("outbox_parked_total")
                     continue
                 await outbox.mark_published(event.id)
+                increment("outbox_published_total")
                 published += 1
             return published
